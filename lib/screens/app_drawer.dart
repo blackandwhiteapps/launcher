@@ -107,15 +107,17 @@ class _AppDrawerState extends State<AppDrawer> {
     // Then refresh in the background to ensure we have the latest apps
     final apps = await AppService.getInstalledApps();
     if (mounted) {
+      final preservedPage = _currentPage; // Save user's current position
       setState(() {
         _apps = apps;
         _filteredApps = apps;
         _isLoading = false;
       });
-      // Ensure initial page is valid after loading apps
-      if (widget.initialPage != null && _pageController.hasClients) {
+      // Clamp the preserved page to the new page count in case data changed,
+      // but never jump back to initialPage — respect where the user has scrolled.
+      if (_pageController.hasClients) {
         final pageCount = _getPageCount();
-        final targetPage = widget.initialPage!.clamp(0, pageCount - 1);
+        final targetPage = preservedPage.clamp(0, pageCount - 1);
         if (targetPage != _pageController.page?.round()) {
           _pageController.jumpToPage(targetPage);
         }
