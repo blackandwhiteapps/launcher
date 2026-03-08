@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:installed_apps/app_info.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../models/widget_config.dart';
 import '../services/app_service.dart';
+import '../services/search_history_service.dart';
+import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
 
 class AppDrawer extends StatefulWidget {
@@ -22,6 +26,7 @@ class _AppDrawerState extends State<AppDrawer> {
   bool _isClosing = false;
   int _currentPage = 0;
   static const int _appsPerPage = 8;
+  SearchEngine _searchEngine = SearchEngine.duckduckgo;
 
   @override
   void initState() {
@@ -29,6 +34,7 @@ class _AppDrawerState extends State<AppDrawer> {
     _currentPage = widget.initialPage ?? 0;
     _pageController = PageController(initialPage: _currentPage);
     _loadApps();
+    _loadSearchEngine();
   }
 
   @override
@@ -125,6 +131,50 @@ class _AppDrawerState extends State<AppDrawer> {
     }
   }
 
+  Future<void> _loadSearchEngine() async {
+    final config = await SettingsService.loadWidgetConfig();
+    if (mounted) {
+      setState(() {
+        _searchEngine = config.searchEngine;
+      });
+    }
+  }
+
+  Future<void> _performWebSearch() async {
+    final searchQuery = _searchController.text.trim();
+    if (searchQuery.isEmpty) return;
+
+    await SearchHistoryService.addSearch(searchQuery);
+
+    try {
+      if (_searchEngine == SearchEngine.google) {
+        final googleAppUri = Uri.parse(
+          'googleapp://search?q=${Uri.encodeComponent(searchQuery)}',
+        );
+        if (await canLaunchUrl(googleAppUri)) {
+          await launchUrl(googleAppUri, mode: LaunchMode.externalApplication);
+        } else {
+          final uri = Uri.parse(
+            'https://www.google.com/search?q=${Uri.encodeComponent(searchQuery)}',
+          );
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+      } else {
+        final uri = Uri.parse(
+          'https://duckduckgo.com/?q=${Uri.encodeComponent(searchQuery)}',
+        );
+        if (await canLaunchUrl(uri)) {
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+      }
+      if (mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } catch (e) {
+      // Could not launch URL
+    }
+  }
+
   void _filterApps(String query) {
     setState(() {
       if (query.isEmpty) {
@@ -161,10 +211,11 @@ class _AppDrawerState extends State<AppDrawer> {
                   controller: _searchController,
                   focusNode: _searchFocusNode,
                   onChanged: _filterApps,
+                  onSubmitted: (_) => _performWebSearch(),
                   style: const TextStyle(color: AppTheme.foreground),
                   cursorColor: AppTheme.foreground,
                   decoration: InputDecoration(
-                    hintText: 'Search apps...',
+                    hintText: 'Search apps or the web...',
                     hintStyle: const TextStyle(color: AppTheme.foreground),
                     prefixIcon: const Icon(
                       Icons.search,
@@ -202,13 +253,46 @@ class _AppDrawerState extends State<AppDrawer> {
                       )
                     : _filteredApps.isEmpty
                     ? Center(
-                        child: Text(
-                          _searchController.text.isEmpty
-                              ? 'No apps found'
-                              : 'No matching apps',
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(color: AppTheme.foreground),
-                        ),
+                        child: _searchController.text.isEmpty
+                            ? Text(
+                                'No apps found',
+                                style: Theme.of(context).textTheme.bodyLarge
+                                    ?.copyWith(color: AppTheme.foreground),
+                              )
+                            : GestureDetector(
+                                onTap: _performWebSearch,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.search,
+                                      color: AppTheme.foreground,
+                                      size: 32,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Search the web for',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            color: AppTheme.foreground,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '"${_searchController.text}"',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge
+                                          ?.copyWith(
+                                            color: AppTheme.foreground,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                       )
                     : GestureDetector(
                         onVerticalDragUpdate: _handleVerticalDragUpdate,
@@ -261,6 +345,24 @@ class _AppDrawerState extends State<AppDrawer> {
                     '${_currentPage + 1} / ${_getPageCount()}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: AppTheme.foreground,
+                    ),
+                  ),
+                ),
+
+              // Search web hint when apps are shown but user has typed something
+              if (!_isLoading &&
+                  _filteredApps.isNotEmpty &&
+                  _searchController.text.isNotEmpty)
+                GestureDetector(
+                  onTap: _performWebSearch,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 16.0),
+                    child: Text(
+                      'Search the web for "${_searchController.text}"',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.foreground,
+                        decoration: TextDecoration.underline,
+                      ),
                     ),
                   ),
                 ),
