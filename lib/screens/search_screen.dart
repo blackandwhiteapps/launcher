@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:installed_apps/app_info.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/widget_config.dart';
+import '../services/app_service.dart';
 import '../services/settings_service.dart';
 import '../services/search_history_service.dart';
 import '../theme/app_theme.dart';
@@ -19,12 +21,15 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _isLoading = true;
   List<String> _searchHistory = [];
   List<String> _filteredHistory = [];
+  List<AppInfo> _allApps = [];
+  List<AppInfo> _filteredApps = [];
 
   @override
   void initState() {
     super.initState();
     _loadSearchEngine();
     _loadSearchHistory();
+    _loadApps();
     // Auto-focus search field
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _searchFocusNode.requestFocus();
@@ -33,10 +38,28 @@ class _SearchScreenState extends State<SearchScreen> {
     _searchController.addListener(_onTextChanged);
   }
 
+  Future<void> _loadApps() async {
+    final apps = await AppService.getInstalledApps();
+    if (mounted) {
+      setState(() {
+        _allApps = apps;
+      });
+    }
+  }
+
   void _onTextChanged() {
     setState(() {
       final query = _searchController.text;
       _filteredHistory = SearchHistoryService.getFilteredHistory(query);
+      if (query.isEmpty) {
+        _filteredApps = [];
+      } else {
+        _filteredApps = _allApps
+            .where(
+              (app) => app.name.toLowerCase().contains(query.toLowerCase()),
+            )
+            .toList();
+      }
     });
   }
 
@@ -204,47 +227,111 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                 ),
 
-                // Search history / autocomplete
-                if (_filteredHistory.isNotEmpty)
+                // App results and search history
+                if (_filteredApps.isNotEmpty || _filteredHistory.isNotEmpty)
                   Expanded(
-                    child: ListView.builder(
+                    child: ListView(
                       padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      itemCount: _filteredHistory.length,
-                      itemBuilder: (context, index) {
-                        final historyItem = _filteredHistory[index];
-                        return ListTile(
-                          leading: const Icon(
-                            Icons.history,
-                            color: AppTheme.foreground,
-                            size: 20,
-                          ),
-                          title: Text(
-                            historyItem,
-                            style: const TextStyle(color: AppTheme.foreground),
-                          ),
-                          onTap: () => _performSearch(historyItem),
-                          trailing: IconButton(
-                            icon: const Icon(
-                              Icons.close,
-                              color: AppTheme.foreground,
-                              size: 18,
+                      children: [
+                        // Matching apps section
+                        if (_filteredApps.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 8.0,
+                              horizontal: 4.0,
                             ),
-                            onPressed: () async {
-                              await SearchHistoryService.removeSearch(
-                                historyItem,
-                              );
-                              setState(() {
-                                _searchHistory =
-                                    SearchHistoryService.getAllHistory();
-                                _filteredHistory =
-                                    SearchHistoryService.getFilteredHistory(
-                                      _searchController.text,
-                                    );
-                              });
-                            },
+                            child: Text(
+                              'APPS',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: AppTheme.foreground,
+                                    letterSpacing: 1.2,
+                                  ),
+                            ),
                           ),
-                        );
-                      },
+                          ..._filteredApps.map(
+                            (app) => ListTile(
+                              leading: const Icon(
+                                Icons.apps,
+                                color: AppTheme.foreground,
+                                size: 20,
+                              ),
+                              title: Text(
+                                app.name,
+                                style: const TextStyle(
+                                  color: AppTheme.foreground,
+                                ),
+                              ),
+                              onTap: () {
+                                AppService.launchApp(app.packageName);
+                                Navigator.of(
+                                  context,
+                                ).popUntil((route) => route.isFirst);
+                              },
+                            ),
+                          ),
+                        ],
+
+                        // Search history section
+                        if (_filteredHistory.isNotEmpty) ...[
+                          if (_filteredApps.isNotEmpty)
+                            const Divider(color: AppTheme.foreground),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 8.0,
+                              horizontal: 4.0,
+                            ),
+                            child: Text(
+                              'RECENT',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: AppTheme.foreground,
+                                    letterSpacing: 1.2,
+                                  ),
+                            ),
+                          ),
+                          ..._filteredHistory.map(
+                            (historyItem) => ListTile(
+                              leading: const Icon(
+                                Icons.history,
+                                color: AppTheme.foreground,
+                                size: 20,
+                              ),
+                              title: Text(
+                                historyItem,
+                                style: const TextStyle(
+                                  color: AppTheme.foreground,
+                                ),
+                              ),
+                              onTap: () => _performSearch(historyItem),
+                              trailing: IconButton(
+                                icon: const Icon(
+                                  Icons.close,
+                                  color: AppTheme.foreground,
+                                  size: 18,
+                                ),
+                                onPressed: () async {
+                                  await SearchHistoryService.removeSearch(
+                                    historyItem,
+                                  );
+                                  setState(() {
+                                    _searchHistory =
+                                        SearchHistoryService.getAllHistory();
+                                    _filteredHistory =
+                                        SearchHistoryService.getFilteredHistory(
+                                          _searchController.text,
+                                        );
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
               ],
