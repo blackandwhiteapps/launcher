@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:installed_apps/app_info.dart';
 import '../services/app_service.dart';
 import '../theme/app_theme.dart';
+import 'ball_maze_game.dart';
 
 class AppDrawer extends StatefulWidget {
   final int? initialPage;
@@ -251,16 +252,25 @@ class _AppDrawerState extends State<AppDrawer> {
                       ),
               ),
 
-              // Page indicator
+              // Page indicator (long-press = Easter egg)
               if (!_isLoading &&
                   _filteredApps.isNotEmpty &&
                   _getPageCount() > 1)
-                Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Text(
-                    '${_currentPage + 1} / ${_getPageCount()}',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppTheme.foreground,
+                GestureDetector(
+                  onLongPress: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const BallMazeGame(),
+                      ),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Text(
+                      '${_currentPage + 1} / ${_getPageCount()}',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.foreground,
+                      ),
                     ),
                   ),
                 ),

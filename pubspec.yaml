@@ -60,6 +60,9 @@ dependencies:
   # For SVG support
   flutter_svg: ^2.0.10+1
 
+  # For accelerometer (ball maze Easter egg)
+  sensors_plus: ^4.0.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
